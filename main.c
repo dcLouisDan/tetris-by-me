@@ -1,4 +1,5 @@
-#include <ncurses.h>
+#include <locale.h>
+#include <ncursesw/ncurses.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -8,6 +9,11 @@
 #define TICK_LENGTH_MMS 50000
 #define PADDING_X 3
 #define PADDING_Y 2
+#define MIN_PIECE_INDEX 0
+#define MAX_PIECE_INDEX 6
+
+#define PIECE_BASE_SCORE 25
+#define CLEAR_BASE_SCORE 100
 
 typedef struct {
   int shape[4][4];
@@ -34,18 +40,17 @@ void draw_grid(int grid[ROWS][COLS]) {
   for (int r = 0; r < ROWS; r++) {
     for (int c = 0; c < COLS; c++) {
       if (c == 0 || c == (COLS - 1) || r == (ROWS - 1)) {
-        mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, "X");
-        continue;
-      } else if (grid[r][c] == 0) {
-        mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, ". ");
-        continue;
-      } else if (grid[r][c] == 9) {
         attron(COLOR_PAIR(5));
+      } else if (grid[r][c] == 0) {
+        attron(COLOR_PAIR(4));
+      } else if (grid[r][c] == 9) {
+        attron(COLOR_PAIR(9));
       } else {
         attron(COLOR_PAIR(2));
       }
 
-      mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, "[]");
+      int isEven = (r + c) % 2;
+      mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, isEven ? "██" : "▒▒");
       attroff(COLOR_PAIR(2));
     }
   }
@@ -139,7 +144,7 @@ int is_row_line(int row[COLS]) {
   return 1;
 }
 
-void clear_lines(int grid[ROWS][COLS]) {
+void clear_lines(int grid[ROWS][COLS], int *score) {
   int lineToClear[4];
   int lineCount = 0;
 
@@ -164,6 +169,8 @@ void clear_lines(int grid[ROWS][COLS]) {
   napms(150);
 
   int cleared;
+  int totalClearScore = 0;
+  int multiplier = 1;
   do {
     cleared = 0;
     for (int i = ROWS - 1; i >= 0; i--) {
@@ -175,20 +182,25 @@ void clear_lines(int grid[ROWS][COLS]) {
       for (int c = 1; c < COLS - 1; c++)
         grid[0][c] = 0;
 
+      totalClearScore += multiplier * CLEAR_BASE_SCORE;
+
       cleared = 1;
       break;
     }
   } while (cleared);
+
+  *score += totalClearScore;
 }
 
 int main() {
+  setlocale(LC_ALL, ""); // Use the terminal’s locale
   initscr(); // Start ncurses mode
   start_color();
   use_default_colors();
   init_pair(1, COLOR_RED, -1);
   init_pair(2, COLOR_GREEN, -1);
   init_pair(3, COLOR_BLUE, -1);
-  init_pair(4, COLOR_YELLOW, -1);
+  init_pair(4, COLOR_BLACK, -1);
   init_pair(5, COLOR_CYAN, -1);
   init_pair(6, COLOR_MAGENTA, -1);
   init_pair(9, COLOR_WHITE, COLOR_RED); // highlight effect
@@ -239,8 +251,9 @@ int main() {
   int speed = 20;
   int tickCounter = 0;
   int pieceCounter = 0;
+  int score = 0;
 
-  int pieceIndex = rand_int(0, 1);
+  int pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
   Piece currentPiece = Pieces[pieceIndex];
   clear_grid(savedGrid);
   int gameOn = 1;
@@ -251,6 +264,8 @@ int main() {
       clear_grid(savedGrid);
       x = 4;
       y = 0;
+      score = 0;pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
+      currentPiece = Pieces[pieceIndex];
     }
     copy_grid(grid, savedGrid);
     if (ch == 'q')
@@ -260,10 +275,11 @@ int main() {
 
     if (check_collision(grid, currentPiece, x, y + 1)) {
       draw_piece(grid, &x, &y, currentPiece);
-      clear_lines(grid);
+      clear_lines(grid, &score);
       copy_grid(savedGrid, grid);
       tickCounter = 0;
       pieceCounter++;
+      score += PIECE_BASE_SCORE;
 
       if (pieceCounter % 10 == 0 && speed > 0) {
         speed--;
@@ -271,7 +287,7 @@ int main() {
 
       x = 4;
       y = 0;
-      pieceIndex = rand_int(0, 1);
+      pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
       currentPiece = Pieces[pieceIndex];
 
       continue;
@@ -287,6 +303,7 @@ int main() {
 
     clear();
     draw_grid(grid);
+    mvprintw(8, (COLS + PADDING_X*2)*2, "SCORE: %d", score);
     mvprintw(ROWS + 4, PADDING_X + 4, "x: %d, y: %d, speed: %d", x, y, speed);
     refresh();
     usleep(TICK_LENGTH_MMS);
