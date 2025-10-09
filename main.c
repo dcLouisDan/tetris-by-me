@@ -20,8 +20,15 @@ typedef struct {
   int size;
 } Piece;
 
+typedef enum {
+  STATE_MENU,
+  STATE_PLAYING,
+  STATE_GAMEOVER,
+  STATE_EXIT
+} GameState;
+
 int check_collision(int grid[ROWS][COLS], Piece piece, int x, int y) {
-  for (int i = 0; i < piece.size; i++) {
+  for (int i = 1; i < piece.size; i++) {
     for (int j = 0; j < piece.size; j++) {
       if (piece.shape[i][j]) {
         int gy = y + i;
@@ -192,23 +199,15 @@ void clear_lines(int grid[ROWS][COLS], int *score) {
   *score += totalClearScore;
 }
 
-int main() {
-  setlocale(LC_ALL, ""); // Use the terminal’s locale
-  initscr(); // Start ncurses mode
-  start_color();
-  use_default_colors();
-  init_pair(1, COLOR_RED, -1);
-  init_pair(2, COLOR_GREEN, -1);
-  init_pair(3, COLOR_BLUE, -1);
-  init_pair(4, COLOR_BLACK, -1);
-  init_pair(5, COLOR_CYAN, -1);
-  init_pair(6, COLOR_MAGENTA, -1);
-  init_pair(9, COLOR_WHITE, COLOR_RED); // highlight effect
-  noecho();                             // Don't echo key presses
-  curs_set(FALSE);                      // Hide cursor
-  nodelay(stdscr, TRUE);                // Make getch() non-blocking
-  keypad(stdscr, TRUE);                 // Enable arrow keys
+int check_gameover(int grid[ROWS][COLS]) {
+  for(int c = 1; c < COLS - 1;c++)
+    if (grid[0][c] == 1) return 1;
 
+  return 0;
+}
+
+
+GameState handle_playing(int *score) {
   const Piece Pieces[] = {
       {{{1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}}, 4},
       {{{1, 1}, {1, 1}}, 2},
@@ -251,7 +250,6 @@ int main() {
   int speed = 20;
   int tickCounter = 0;
   int pieceCounter = 0;
-  int score = 0;
 
   int pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
   Piece currentPiece = Pieces[pieceIndex];
@@ -259,6 +257,7 @@ int main() {
   int gameOn = 1;
   int collided = 0;
   int inCollision = 0;
+  *score = 0;
 
   while (gameOn) {
     ch = getch(); // check for key press(returns -1 if none)
@@ -266,7 +265,8 @@ int main() {
       clear_grid(savedGrid);
       x = 4;
       y = 0;
-      score = 0;pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
+      *score = 0;
+      pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
       currentPiece = Pieces[pieceIndex];
     }
     copy_grid(grid, savedGrid);
@@ -274,6 +274,8 @@ int main() {
       break;
 
     tickCounter++;
+
+    if (check_gameover(grid)) return STATE_GAMEOVER;
 
     if (collided) {
       inCollision++;
@@ -285,11 +287,11 @@ int main() {
 
     if (collided &&  inCollision > 10) {
       draw_piece(grid, &x, &y, currentPiece);
-      clear_lines(grid, &score);
+      clear_lines(grid, score);
       copy_grid(savedGrid, grid);
       tickCounter = 0;
       pieceCounter++;
-      score += PIECE_BASE_SCORE;
+      *score += PIECE_BASE_SCORE;
 
       if (pieceCounter % 10 == 0 && speed > 0) {
         speed--;
@@ -314,13 +316,104 @@ int main() {
 
     erase();
     draw_grid(grid);
-    mvprintw(8, (COLS + PADDING_X*2)*2, "SCORE: %d", score);
+    mvprintw(8, (COLS + PADDING_X*2)*2, "SCORE: %d", *score);
     mvprintw(ROWS + 4, PADDING_X + 4, "x: %d, y: %d, speed: %d", x, y, speed);
     refresh();
     usleep(TICK_LENGTH_MMS);
+  }
+
+
+  return STATE_EXIT;
+}
+
+GameState handle_menu() {
+  clear();
+
+  mvprintw(8, 20, "WELCOME TO TETRIS!");
+  mvprintw(16, 20, "[Enter] START GAME");
+  mvprintw(24, 20, "[q] QUIT");
+
+  refresh();
+
+  int ch;
+  while(1) {
+    ch = getch();
+
+    switch(ch) {
+      case '\n':
+        return STATE_PLAYING;
+      case 'q':
+        return STATE_EXIT;
+    }
+
+    usleep(TICK_LENGTH_MMS);
+  }
+  
+}
+
+GameState handle_gameover(int *score) {
+  clear();
+
+  mvprintw(8, 20, "GAME OVER");
+  mvprintw(10, 20, "Final Score: %d",*score);
+  mvprintw(16, 20, "[r] REPLAY");
+  mvprintw(24, 20, "[q] QUIT");
+
+  refresh();
+
+  int ch;
+  while(1) {
+    ch = getch();
+
+    switch(ch) {
+      case 'r':
+        return STATE_PLAYING;
+      case 'q':
+        return STATE_EXIT;
+    }
+
+    usleep(TICK_LENGTH_MMS);
+  }
+  
+}
+int main() {
+  setlocale(LC_ALL, ""); // Use the terminal’s locale
+  initscr(); // Start ncurses mode
+  start_color();
+  use_default_colors();
+  init_pair(1, COLOR_RED, -1);
+  init_pair(2, COLOR_GREEN, -1);
+  init_pair(3, COLOR_BLUE, -1);
+  init_pair(4, COLOR_BLACK, -1);
+  init_pair(5, COLOR_CYAN, -1);
+  init_pair(6, COLOR_MAGENTA, -1);
+  init_pair(9, COLOR_WHITE, COLOR_RED); // highlight effect
+  noecho();                             // Don't echo key presses
+  curs_set(FALSE);                      // Hide cursor
+  nodelay(stdscr, TRUE);                // Make getch() non-blocking
+  keypad(stdscr, TRUE);                 // Enable arrow keys
+
+  GameState currentState = STATE_MENU;
+  int score = 0;
+
+  while (currentState != STATE_EXIT) {
+    switch(currentState) {
+      case STATE_MENU:
+        currentState = handle_menu();
+        break;
+      case STATE_PLAYING:
+        currentState = handle_playing(&score);
+        break;
+      case STATE_GAMEOVER:
+        currentState = handle_gameover(&score);
+        break;
+      case STATE_EXIT:
+        break;
+    }
   }
 
   endwin();
 
   return 0;
 }
+
