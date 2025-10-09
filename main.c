@@ -1,5 +1,6 @@
 #include <ncurses.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #define ROWS 21
@@ -33,10 +34,19 @@ void draw_grid(int grid[ROWS][COLS]) {
   for (int r = 0; r < ROWS; r++) {
     for (int c = 0; c < COLS; c++) {
       if (c == 0 || c == (COLS - 1) || r == (ROWS - 1)) {
-        mvprintw(r+PADDING_Y, (c+PADDING_X) * 2, "X");
+        mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, "X");
+        continue;
+      } else if (grid[r][c] == 0) {
+        mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, ". ");
+        continue;
+      } else if (grid[r][c] == 9) {
+        attron(COLOR_PAIR(5));
       } else {
-        mvprintw(r+PADDING_Y, (c+PADDING_X) * 2, grid[r][c] ? "[]" : ".");
+        attron(COLOR_PAIR(2));
       }
+
+      mvprintw(r + PADDING_Y, (c + PADDING_X) * 2, "[]");
+      attroff(COLOR_PAIR(2));
     }
   }
 }
@@ -66,23 +76,23 @@ void rotate_piece(Piece *p) {
 
 void handle_movement(int grid[ROWS][COLS], int *x, int *y, int ch,
                      Piece *currentPiece) {
-  if (ch == 'e') {
+  if (ch == 'e' || ch == KEY_UP) {
     Piece tempPiece = *currentPiece;
     rotate_piece(&tempPiece);
     if (!check_collision(grid, tempPiece, *x, *y)) {
       *currentPiece = tempPiece;
     }
-  } else if (ch == 'a') {
+  } else if (ch == 'a' || ch == KEY_LEFT) {
     int tempX = *x - 1;
     if (!check_collision(grid, *currentPiece, tempX, *y)) {
       *x = tempX;
     }
-  } else if (ch == 'd') {
+  } else if (ch == 'd' || ch == KEY_RIGHT) {
     int tempX = *x + 1;
     if (!check_collision(grid, *currentPiece, tempX, *y)) {
       *x = tempX;
     }
-  } else if (ch == 's') {
+  } else if (ch == 's' || ch == KEY_DOWN) {
     int tempY = *y + 1;
     if (!check_collision(grid, *currentPiece, *x, tempY)) {
       *y = tempY;
@@ -120,14 +130,72 @@ void copy_grid(int oldGrid[ROWS][COLS], int newGrid[ROWS][COLS]) {
       }
 }
 
-int randInt(int min, int max) { return min + (rand() % (max - min + 1)); }
+int rand_int(int min, int max) { return min + (rand() % (max - min + 1)); }
+
+int is_row_line(int row[COLS]) {
+  for (int i = 1; i < COLS - 1; i++)
+    if (row[i] == 0)
+      return 0;
+  return 1;
+}
+
+void clear_lines(int grid[ROWS][COLS]) {
+  int lineToClear[4];
+  int lineCount = 0;
+
+  for (int r = 0; r < ROWS - 1; r++) {
+    if (is_row_line(grid[r])) {
+      lineToClear[lineCount++] = r;
+    }
+  }
+
+  if (lineCount == 0)
+    return;
+
+  for (int i = 0; i < lineCount; i++) {
+    int rowY = lineToClear[i];
+    for (int c = 1; c < COLS - 1; c++) {
+      grid[rowY][c] = 9;
+    }
+  }
+
+  draw_grid(grid);
+  refresh();
+  napms(150);
+
+  int cleared;
+  do {
+    cleared = 0;
+    for (int i = ROWS - 1; i >= 0; i--) {
+      if (grid[i][1] != 9)
+        continue;
+      for (int r = i; r > 0; r--)
+        memmove(grid[r], grid[r - 1], COLS * sizeof(int));
+
+      for (int c = 1; c < COLS - 1; c++)
+        grid[0][c] = 0;
+
+      cleared = 1;
+      break;
+    }
+  } while (cleared);
+}
 
 int main() {
-  initscr();             // Start ncurses mode
-  noecho();              // Don't echo key presses
-  curs_set(FALSE);       // Hide cursor
-  nodelay(stdscr, TRUE); // Make getch() non-blocking
-  keypad(stdscr, TRUE);  // Enable arrow keys
+  initscr(); // Start ncurses mode
+  start_color();
+  use_default_colors();
+  init_pair(1, COLOR_RED, -1);
+  init_pair(2, COLOR_GREEN, -1);
+  init_pair(3, COLOR_BLUE, -1);
+  init_pair(4, COLOR_YELLOW, -1);
+  init_pair(5, COLOR_CYAN, -1);
+  init_pair(6, COLOR_MAGENTA, -1);
+  init_pair(9, COLOR_WHITE, COLOR_RED); // highlight effect
+  noecho();                             // Don't echo key presses
+  curs_set(FALSE);                      // Hide cursor
+  nodelay(stdscr, TRUE);                // Make getch() non-blocking
+  keypad(stdscr, TRUE);                 // Enable arrow keys
 
   const Piece Pieces[] = {
       {{{1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}}, 4},
@@ -165,20 +233,25 @@ int main() {
 
   int grid[ROWS][COLS];
   int savedGrid[ROWS][COLS];
-  int x = 1 + PADDING_X;
-  int y = PADDING_Y;
+  int x = 4;
+  int y = 0;
   int ch;
   int speed = 20;
   int tickCounter = 0;
   int pieceCounter = 0;
 
-  int pieceIndex = randInt(0, 6);
+  int pieceIndex = rand_int(0, 1);
   Piece currentPiece = Pieces[pieceIndex];
   clear_grid(savedGrid);
   int gameOn = 1;
 
   while (gameOn) {
     ch = getch(); // check for key press(returns -1 if none)
+    if (ch == 'r') {
+      clear_grid(savedGrid);
+      x = 4;
+      y = 0;
+    }
     copy_grid(grid, savedGrid);
     if (ch == 'q')
       break;
@@ -187,12 +260,18 @@ int main() {
 
     if (check_collision(grid, currentPiece, x, y + 1)) {
       draw_piece(grid, &x, &y, currentPiece);
+      clear_lines(grid);
       copy_grid(savedGrid, grid);
       tickCounter = 0;
       pieceCounter++;
-      x = 1 + PADDING_X;
-      y = PADDING_Y;
-      pieceIndex = randInt(0, 6);
+
+      if (pieceCounter % 10 == 0 && speed > 0) {
+        speed--;
+      }
+
+      x = 4;
+      y = 0;
+      pieceIndex = rand_int(0, 1);
       currentPiece = Pieces[pieceIndex];
 
       continue;
@@ -208,7 +287,7 @@ int main() {
 
     clear();
     draw_grid(grid);
-    mvprintw(ROWS + 4, PADDING_X + 4, "x: %d, y: %d", x, y);
+    mvprintw(ROWS + 4, PADDING_X + 4, "x: %d, y: %d, speed: %d", x, y, speed);
     refresh();
     usleep(TICK_LENGTH_MMS);
   }
