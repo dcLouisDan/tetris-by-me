@@ -257,6 +257,8 @@ int main() {
   Piece currentPiece = Pieces[pieceIndex];
   clear_grid(savedGrid);
   int gameOn = 1;
+  int collided = 0;
+  int inCollision = 0;
 
   while (gameOn) {
     ch = getch(); // check for key press(returns -1 if none)
@@ -273,7 +275,15 @@ int main() {
 
     tickCounter++;
 
+    if (collided) {
+      inCollision++;
+    }
+
     if (check_collision(grid, currentPiece, x, y + 1)) {
+      collided = 1;
+    }
+
+    if (collided &&  inCollision > 10) {
       draw_piece(grid, &x, &y, currentPiece);
       clear_lines(grid, &score);
       copy_grid(savedGrid, grid);
@@ -289,11 +299,12 @@ int main() {
       y = 0;
       pieceIndex = rand_int(MIN_PIECE_INDEX, MAX_PIECE_INDEX);
       currentPiece = Pieces[pieceIndex];
-
+      inCollision = 0;
+      collided = 0;
       continue;
     }
 
-    if (tickCounter == speed) {
+    if (tickCounter == speed && !collided) {
       tickCounter = 0;
       y++;
     }
@@ -301,7 +312,7 @@ int main() {
     handle_movement(grid, &x, &y, ch, &currentPiece);
     draw_piece(grid, &x, &y, currentPiece);
 
-    clear();
+    erase();
     draw_grid(grid);
     mvprintw(8, (COLS + PADDING_X*2)*2, "SCORE: %d", score);
     mvprintw(ROWS + 4, PADDING_X + 4, "x: %d, y: %d, speed: %d", x, y, speed);
