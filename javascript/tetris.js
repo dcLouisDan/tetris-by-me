@@ -4,24 +4,23 @@ const ctx = canvas.getContext("2d");
 const COLS = 10;
 const ROWS = 20;
 const BLOCK_SIZE = 30;
+const COMPLETED_LINE_INDEX = 8;
 
 const CANVAS_WIDTH = COLS * BLOCK_SIZE;
 const CANVAS_HEIGHT = ROWS * BLOCK_SIZE;
 
 const gridArrayEmpty = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-const gridArrayState = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-const gridArrayCurrent = Array.from({ length: ROWS }, () =>
-  Array(COLS).fill(0)
-);
+const gridArrayState = Array.from(gridArrayEmpty, (row) => [...row]);
 const colors = [
   "#00000000", // Empty
-  "#ff0000ff",
+  "#ff8400ff",
   "#00ff00ff",
   "#0000ffff",
   "#ffff00ff",
   "#ff00ffff",
   "#00ffffff",
   "#ffffffff",
+  "#ff0000ff",
 ];
 
 const shapes = [
@@ -37,25 +36,43 @@ const shapes = [
   },
   {
     geometry: [
-      [1, 1],
-      [1, 1],
+      [2, 2],
+      [2, 2],
     ],
     color: colors[2],
     size: 2,
   },
   {
     geometry: [
-      [1, 0, 0],
-      [1, 1, 0],
-      [1, 0, 0],
+      [3, 0, 0],
+      [3, 3, 0],
+      [3, 0, 0],
     ],
     color: colors[3],
+    size: 3,
+  },
+  {
+    geometry: [
+      [0, 4, 0],
+      [4, 4, 0],
+      [4, 0, 0],
+    ],
+    color: colors[4],
+    size: 3,
+  },
+  {
+    geometry: [
+      [5, 0, 0],
+      [5, 5, 0],
+      [0, 5, 0],
+    ],
+    color: colors[5],
     size: 3,
   },
 ];
 
 // rotation states: 0 = 0, 1=90, 2=180, 3=270
-const cursor = { x: 0, y: 0, rotation: 3 };
+const cursor = { x: Math.floor(COLS / 2) - 1, y: -4, rotation: 3 };
 let shapeIndex = 2;
 let currentShape = shapes[shapeIndex];
 
@@ -67,28 +84,64 @@ function init_canvas() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
+function reset_game() {
+  copy_grid_array(gridArrayEmpty, gridArrayState);
+  spawn_new_shape();
+}
+
 function init_controls() {
   document.addEventListener("keydown", (event) => {
     switch (event.key) {
+      case "r":
+        reset_game();
+        break;
       case "z":
-        cursor.rotation = (cursor.rotation + 1) % 4;
+        if (
+          !check_collision(
+            cursor.x,
+            cursor.y,
+            currentShape,
+            gridArrayState,
+            (cursor.rotation + 1) % 4
+          )
+        ) {
+          cursor.rotation = (cursor.rotation + 1) % 4;
+        }
         break;
       case "x":
         shapeIndex = (shapeIndex + 1) % shapes.length;
         currentShape = shapes[shapeIndex];
         break;
       case "ArrowUp":
-        if (cursor.y - 1 >= 0) cursor.y -= 1;
+        if (
+          !check_collision(cursor.x, cursor.y - 1, currentShape, gridArrayState)
+        )
+          cursor.y -= 1;
         break;
       case "ArrowDown":
-        if (cursor.y + 1 < ROWS) cursor.y += 1;
+        if (
+          !check_collision(cursor.x, cursor.y + 1, currentShape, gridArrayState)
+        )
+          cursor.y += 1;
         break;
       case "ArrowLeft":
-        if (cursor.x - 1 >= 0) cursor.x -= 1;
+        if (
+          !check_collision(cursor.x - 1, cursor.y, currentShape, gridArrayState)
+        )
+          cursor.x -= 1;
         break;
       case "ArrowRight":
-        if (cursor.x + 1 < COLS) cursor.x += 1;
+        if (
+          !check_collision(cursor.x + 1, cursor.y, currentShape, gridArrayState)
+        )
+          cursor.x += 1;
         break;
+      case " ":
+        while (
+          !check_collision(cursor.x, cursor.y + 1, currentShape, gridArrayState)
+        ) {
+          cursor.y += 1;
+        }
     }
   });
 }
@@ -100,13 +153,21 @@ function draw_block(x, y, color) {
   ctx.strokeRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
 }
 
-function draw_shape(x, y, shape) {
-  switch (cursor.rotation) {
+function copy_grid_array(src, dest) {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      dest[r][c] = src[r][c];
+    }
+  }
+}
+
+function rotate_shape(x, y, shape, rotation, onRotate = (x, y, shape) => {}) {
+  switch (rotation) {
     case 0:
       for (let r = 0; r < shape.size; r++) {
         for (let c = 0; c < shape.geometry[r].length; c++) {
           if (shape.geometry[r][c] !== 0) {
-            draw_block(x + c, y + r, shape.color);
+            onRotate(x + c, y + r, shape);
           }
         }
       }
@@ -115,7 +176,7 @@ function draw_shape(x, y, shape) {
       for (let r = 0; r < shape.size; r++) {
         for (let c = 0; c < shape.geometry[r].length; c++) {
           if (shape.geometry[r][c] !== 0) {
-            draw_block(x + shape.size - 1 - r, y + c, shape.color);
+            onRotate(x + shape.size - 1 - r, y + c, shape);
           }
         }
       }
@@ -124,11 +185,7 @@ function draw_shape(x, y, shape) {
       for (let r = 0; r < shape.size; r++) {
         for (let c = 0; c < shape.geometry[r].length; c++) {
           if (shape.geometry[r][c] !== 0) {
-            draw_block(
-              x + shape.size - 1 - c,
-              y + shape.size - 1 - r,
-              shape.color
-            );
+            onRotate(x + shape.size - 1 - c, y + shape.size - 1 - r, shape);
           }
         }
       }
@@ -137,11 +194,30 @@ function draw_shape(x, y, shape) {
       for (let r = 0; r < shape.size; r++) {
         for (let c = 0; c < shape.geometry[r].length; c++) {
           if (shape.geometry[r][c] !== 0) {
-            draw_block(x + r, y + shape.size - 1 - c, shape.color);
+            onRotate(x + r, y + shape.size - 1 - c, shape);
           }
         }
       }
   }
+}
+
+function draw_shape(x, y, shape) {
+  rotate_shape(x, y, shape, cursor.rotation, (drawX, drawY, shape) => {
+    draw_block(drawX, drawY, shape.color);
+  });
+}
+
+function check_collision(x, y, shape, grid, rotation = cursor.rotation) {
+  let collision = false;
+
+  rotate_shape(x, y, shape, rotation, (checkX, checkY, shape) => {
+    if (checkY >= ROWS || checkX < 0 || checkX >= COLS) {
+      collision = true;
+    } else if (checkY >= 0 && grid[checkY][checkX] !== 0) {
+      collision = true;
+    }
+  });
+  return collision;
 }
 
 function draw_grid() {
@@ -161,18 +237,139 @@ function draw_grid() {
   }
 }
 
-function clear_grid() {
+function draw_grid_state() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const colorIndex = gridArrayState[r][c];
+      if (colorIndex !== 0) {
+        draw_block(c, r, colors[colorIndex]);
+      }
+    }
+  }
+}
+
+function clear_grid_display() {
   ctx.fillStyle = "#494949ff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   draw_grid();
 }
 
+let tickSpeedMs = 1000;
+
+function lock_shape(x, y, shape, rotation) {
+  rotate_shape(x, y, shape, cursor.rotation, (lockX, lockY, shape) => {
+    if (lockY >= 0 && lockY < ROWS && lockX >= 0 && lockX < COLS) {
+      gridArrayState[lockY][lockX] = colors.indexOf(shape.color);
+    }
+  });
+}
+
+function get_random_shape() {
+  const randomIndex = Math.floor(Math.random() * shapes.length);
+  return shapes[randomIndex];
+}
+
+function spawn_new_shape() {
+  cursor.x = Math.floor(COLS / 2) - 1;
+  const newShape = get_random_shape();
+  cursor.y = -newShape.size;
+  cursor.rotation = 0;
+  currentShape = newShape;
+}
+
+function init_game() {
+  setInterval(() => {
+    if (
+      !check_collision(cursor.x, cursor.y + 1, currentShape, gridArrayState)
+    ) {
+      cursor.y += 1;
+    } else {
+      // Lock the shape in place
+      lock_shape(cursor.x, cursor.y, currentShape, gridArrayState);
+      // Spawn a new shape
+      spawn_new_shape();
+    }
+  }, tickSpeedMs);
+}
+
+function check_gameover() {
+  for (let c = 0; c < COLS; c++) {
+    if (gridArrayState[0][c] !== 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function check_line_completion() {
+  let hasCompletedLine = false;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (
+      gridArrayState[r].every(
+        (cell) => cell !== 0 && cell !== COMPLETED_LINE_INDEX
+      )
+    ) {
+      const rowArray = gridArrayState[r];
+      rowArray.forEach((_, index) => (rowArray[index] = COMPLETED_LINE_INDEX));
+      hasCompletedLine = true;
+    }
+  }
+
+  return hasCompletedLine;
+}
+
+function clear_completed_lines() {
+  let allCleared = true;
+  do {
+    allCleared = false;
+    gridArrayState.forEach((row, rowIndex) => {
+      if (row.every((cell) => cell === COMPLETED_LINE_INDEX)) {
+        gridArrayState.splice(rowIndex, 1);
+        gridArrayState.unshift(Array(COLS).fill(0));
+        allCleared = true;
+      }
+    });
+  } while (allCleared);
+}
+
+let gameState = "playing"; // "playing", "paused", "flashing", "gameover"
+let flashStartTime = 0;
+const FLASH_DURATION = 200; // milliseconds
+
 function game_loop() {
-  clear_grid();
-  draw_shape(cursor.x, cursor.y, currentShape);
+  clear_grid_display();
+  if (check_gameover()) {
+    gameState = "gameover";
+    ctx.fillStyle = "#000000cc";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "48px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Game Over", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+  }
+
+  switch (gameState) {
+    case "playing":
+      draw_shape(cursor.x, cursor.y, currentShape);
+      draw_grid_state();
+      if (check_line_completion()) {
+        gameState = "flashing";
+        flashStartTime = performance.now();
+      }
+      break;
+    case "flashing":
+      draw_grid_state();
+      if (performance.now() - flashStartTime > FLASH_DURATION) {
+        clear_completed_lines();
+        gameState = "playing";
+      }
+      break;
+  }
   requestAnimationFrame(game_loop);
 }
 
 init_canvas();
 init_controls();
+init_game();
 game_loop();
