@@ -1,11 +1,15 @@
 const canvas = document.getElementById("tetris");
-const scoreDisplay = document.getElementById("score");
 const ctx = canvas.getContext("2d");
+const scoreDisplay = document.getElementById("score");
+const startBtn = document.getElementById("startBtn");
+const gameContainer = document.getElementById("gameContainer");
+const startMenu = document.getElementById("startMenu");
 
 const COLS = 10;
 const ROWS = 20;
 const BLOCK_SIZE = 30;
 const COMPLETED_LINE_INDEX = 8;
+const SHADOW_COLOR_INDEX = 9;
 
 const CANVAS_WIDTH = COLS * BLOCK_SIZE;
 const CANVAS_HEIGHT = ROWS * BLOCK_SIZE;
@@ -22,7 +26,7 @@ const gridArrayEmpty = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
 const gridArrayState = Array.from(gridArrayEmpty, (row) => [...row]);
 const colors = [
   "#00000000", // Empty
-  "#61cdffff",
+  "#5bbbecff",
   "#fff31cff",
   "#9e3ff6ff",
   "#f5345eff",
@@ -30,10 +34,11 @@ const colors = [
   "#e08534ff",
   "#3339ecff",
   "#ffffffff",
+  "#323232ff", // Completed line
 ];
 
 const strokeColor = [
-  "#00000000", // Empty
+  "rgba(173, 173, 173, 0)", // Empty
   "#3a7895ff",
   "#a09914ff",
   "#6f2daeff",
@@ -42,6 +47,7 @@ const strokeColor = [
   "#8b5322ff",
   "#1a1e7eff",
   "#f1fd4aff",
+  "#7a7a7aff",
 ];
 
 const shapes = [
@@ -139,9 +145,28 @@ function reset_game() {
   score = 0;
 }
 
+function calc_drop_position() {
+  let dropY = cursor.y;
+  while (!check_collision(cursor.x, dropY + 1, currentShape, gridArrayState)) {
+    dropY++;
+  }
+  return dropY;
+}
+
 function init_controls() {
+  startBtn.addEventListener("click", () => {
+    if (gameState === "menu" || gameState === "gameover") {
+      reset_game();
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
     switch (event.key) {
+      case "q":
+        if (gameState === "playing") {
+          gameState = "menu";
+        }
+        break;
       case "r":
         reset_game();
         break;
@@ -182,10 +207,8 @@ function init_controls() {
           cursor.x += 1;
         break;
       case " ":
-        while (
-          !check_collision(cursor.x, cursor.y + 1, currentShape, gridArrayState)
-        ) {
-          cursor.y += 1;
+        if (gameState === "playing") {
+          cursor.y = calc_drop_position();
         }
     }
   });
@@ -246,13 +269,15 @@ function rotate_shape(x, y, shape, rotation, onRotate = (x, y, shape) => {}) {
   }
 }
 
-function draw_shape(x, y, shape) {
+function draw_shape(x, y, shape, isShadow = false) {
   rotate_shape(x, y, shape, cursor.rotation, (drawX, drawY, shape) => {
     draw_block(
       drawX,
       drawY,
-      shape.color,
-      strokeColor[colors.indexOf(shape.color)]
+      isShadow ? colors[SHADOW_COLOR_INDEX] : shape.color,
+      isShadow
+        ? strokeColor[SHADOW_COLOR_INDEX]
+        : strokeColor[colors.indexOf(shape.color)]
     );
   });
 }
@@ -406,7 +431,14 @@ function game_loop() {
   }
 
   switch (gameState) {
+    case "menu":
+      startMenu.classList.remove("hidden");
+      gameContainer.classList.add("hidden");
+      break;
     case "playing":
+      startMenu.classList.add("hidden");
+      gameContainer.classList.remove("hidden");
+      draw_shape(cursor.x, calc_drop_position(), currentShape, true);
       draw_shape(cursor.x, cursor.y, currentShape);
       draw_grid_state();
       if (check_line_completion()) {

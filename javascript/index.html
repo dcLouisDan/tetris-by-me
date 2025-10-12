@@ -23,12 +23,60 @@
         color: white;
         font-family: "Courier New", Courier, monospace;
       }
+
+      .hidden {
+        display: none;
+      }
+
+      .start-menu {
+        text-align: center;
+      }
+
+      .instructions-list {
+        padding: 0;
+        text-align: left;
+      }
+
+      #startBtn {
+        padding: 10px 20px;
+        font-size: 1.2em;
+        margin-bottom: 20px;
+        cursor: pointer;
+        font-weight: bold;
+      }
+
+      .paused {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background-color: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 20px;
+        border: 2px solid white;
+        font-size: 2em;
+        text-align: center;
+      }
     </style>
   </head>
   <body>
     <h1>TETRIS BY ME</h1>
-    <h2>Score: <span id="score">0</span></h2>
-    <canvas id="tetris" width="240" height="400"></canvas>
+    <div class="start-menu" id="startMenu">
+      <button id="startBtn">START</button>
+      <p>Controls:</p>
+      <ul class="instructions-list">
+        <li>Left Arrow: Move Left</li>
+        <li>Right Arrow: Move Right</li>
+        <li>Down Arrow: Soft Drop</li>
+        <li>Up Arrow: Rotate</li>
+        <li>Spacebar: Hard Drop</li>
+        <li>P: Pause/Resume</li>
+      </ul>
+    </div>
+    <div class="hidden" id="gameContainer">
+      <h2>Score: <span id="score">0</span></h2>
+      <canvas id="tetris" width="240" height="400"></canvas>
+    </div>
 
     <script src="tetris.js"></script>
   </body>
