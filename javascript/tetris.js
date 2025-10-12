@@ -4,6 +4,7 @@ const scoreDisplay = document.getElementById("score");
 const startBtn = document.getElementById("startBtn");
 const gameContainer = document.getElementById("gameContainer");
 const startMenu = document.getElementById("startMenu");
+const pausedText = document.querySelector(".paused-text");
 
 const COLS = 10;
 const ROWS = 20;
@@ -15,9 +16,10 @@ const CANVAS_WIDTH = COLS * BLOCK_SIZE;
 const CANVAS_HEIGHT = ROWS * BLOCK_SIZE;
 
 const FLASH_DURATION = 100; // milliseconds
-const TICK_SPEED_MS = 100;
-const DEFAULT_SPEED = 10;
+const TICK_SPEED_MS = 10;
+const DEFAULT_SPEED = 100;
 const PIECES_PER_SPEED_INCREASE = 10;
+const SPEED_INCREASE_AMOUNT = 5;
 
 const BASE_PIECE_SCORE = 25;
 const LINE_CLEAR_BONUS = 100;
@@ -165,6 +167,13 @@ function init_controls() {
       case "q":
         if (gameState === "playing") {
           gameState = "menu";
+        }
+        break;
+      case "p":
+        if (gameState === "playing") {
+          gameState = "paused";
+        } else if (gameState === "paused") {
+          gameState = "playing";
         }
         break;
       case "r":
@@ -366,7 +375,7 @@ function init_game() {
       pieceCounter++;
       score += BASE_PIECE_SCORE;
       if (pieceCounter % PIECES_PER_SPEED_INCREASE === 0 && speed > 1) {
-        speed--;
+        speed -= SPEED_INCREASE_AMOUNT;
       }
     }
   }, TICK_SPEED_MS);
@@ -435,9 +444,21 @@ function game_loop() {
       startMenu.classList.remove("hidden");
       gameContainer.classList.add("hidden");
       break;
+    case "paused":
+      startMenu.classList.add("hidden");
+      gameContainer.classList.remove("hidden");
+      canvas.classList.add("paused");
+      pausedText.classList.remove("hidden");
+      draw_shape(cursor.x, calc_drop_position(), currentShape, true);
+      draw_shape(cursor.x, cursor.y, currentShape);
+      draw_grid_state();
+      break;
+
     case "playing":
       startMenu.classList.add("hidden");
       gameContainer.classList.remove("hidden");
+      canvas.classList.remove("paused");
+      pausedText.classList.add("hidden");
       draw_shape(cursor.x, calc_drop_position(), currentShape, true);
       draw_shape(cursor.x, cursor.y, currentShape);
       draw_grid_state();
