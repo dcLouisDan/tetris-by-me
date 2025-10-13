@@ -2,6 +2,8 @@ const canvas = document.getElementById("tetris");
 const ctx = canvas.getContext("2d");
 const previewCanvas = document.getElementById("nextShape");
 const previewCtx = previewCanvas.getContext("2d");
+const holdCanvas = document.getElementById("holdShape");
+const holdCtx = holdCanvas.getContext("2d");
 
 const scoreDisplay = document.getElementById("score");
 const finalScoreDisplay = document.getElementById("finalScore");
@@ -130,6 +132,7 @@ const shapes = [
 const cursor = { x: Math.floor(COLS / 2) - 1, y: -4, rotation: 3 };
 let currentShape = get_random_shape();
 let nextShape = get_random_shape();
+let holdShape = null;
 let gameState = "playing"; // "playing", "paused", "flashing", "gameover"
 let flashStartTime = 0;
 let speed = DEFAULT_SPEED;
@@ -183,6 +186,19 @@ function init_controls() {
           gameState = "menu";
         }
         break;
+      case "x":
+        if (gameState != "playing") return;
+        if (holdShape === null) {
+          holdShape = currentShape;
+          spawn_new_shape();
+          draw_preview();
+        } else {
+          const temp = currentShape;
+          currentShape = holdShape;
+          holdShape = temp;
+          draw_preview();
+        }
+        break;
       case "p":
         if (gameState === "playing") {
           gameState = "paused";
@@ -227,7 +243,7 @@ function init_controls() {
         break;
       case " ":
         if (gameState === "playing") {
-          cursor.y = calc_drop_position();
+          lock_piece(calc_drop_position());
         }
     }
   });
@@ -350,13 +366,21 @@ function draw_grid() {
   }
 }
 
-function draw_preview() {
+function draw_preview_hold_shape() {
+  draw_preview(holdCtx, holdCanvas, holdShape);
+}
+
+function draw_preview(
+  canvasContext = previewCtx,
+  canvasElement = previewCanvas,
+  previewShape = nextShape
+) {
   let previewCanvasHeight = 0;
   let previewCanvasWidth = 0;
-  previewCtx.fillStyle = "#1f1f1f";
-  previewCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+  canvasContext.fillStyle = "#1f1f1f";
+  canvasContext.fillRect(0, 0, canvasElement.width, canvasElement.height);
 
-  rotate_shape(0, 0, nextShape, 0, (r, c, shape) => {
+  rotate_shape(0, 0, previewShape, 0, (r, c, shape) => {
     previewCanvasHeight = Math.max(
       previewCanvasHeight,
       (c + 1) * PREVIEW_BLOCK_SIZE
@@ -366,10 +390,10 @@ function draw_preview() {
       (r + 1) * PREVIEW_BLOCK_SIZE
     );
   });
-  previewCanvas.width = previewCanvasWidth;
-  previewCanvas.height = previewCanvasHeight;
-  draw_shape(0, 0, nextShape, false, PREVIEW_BLOCK_SIZE, previewCtx, 0);
-  console.log(previewCanvas.width, previewCanvas.height);
+  canvasElement.width = previewCanvasWidth;
+  canvasElement.height = previewCanvasHeight;
+  draw_shape(0, 0, previewShape, false, PREVIEW_BLOCK_SIZE, canvasContext, 0);
+  console.log(canvasElement.width, canvasElement.height);
 }
 
 function draw_grid_state() {
@@ -410,6 +434,19 @@ function spawn_new_shape() {
   nextShape = get_random_shape();
 }
 
+function lock_piece(y = cursor.y) {
+  // Lock the shape in place
+  lock_shape(cursor.x, y, currentShape, gridArrayState);
+  // Spawn a new shape
+  spawn_new_shape();
+  draw_preview();
+  pieceCounter++;
+  score += BASE_PIECE_SCORE;
+  if (pieceCounter % PIECES_PER_SPEED_INCREASE === 0 && speed > 1) {
+    speed -= SPEED_INCREASE_AMOUNT;
+  }
+}
+
 function init_game() {
   draw_preview();
   setInterval(() => {
@@ -420,16 +457,7 @@ function init_game() {
     ) {
       cursor.y += 1;
     } else {
-      // Lock the shape in place
-      lock_shape(cursor.x, cursor.y, currentShape, gridArrayState);
-      // Spawn a new shape
-      spawn_new_shape();
-      draw_preview();
-      pieceCounter++;
-      score += BASE_PIECE_SCORE;
-      if (pieceCounter % PIECES_PER_SPEED_INCREASE === 0 && speed > 1) {
-        speed -= SPEED_INCREASE_AMOUNT;
-      }
+      lock_piece();
     }
   }, TICK_SPEED_MS);
 }
@@ -516,6 +544,9 @@ function game_loop() {
       pausedText.classList.add("hidden");
       draw_shape(cursor.x, calc_drop_position(), currentShape, true);
       draw_shape(cursor.x, cursor.y, currentShape);
+      if (holdShape !== null) {
+        draw_preview_hold_shape();
+      }
       // draw_shape(0, 0, nextShape, false, PREVIEW_BLOCK_SIZE, previewCtx, 0);
       draw_grid_state();
       if (check_line_completion()) {

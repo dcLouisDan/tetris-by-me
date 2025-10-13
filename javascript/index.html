@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap"
+      rel="stylesheet"
+    />
     <title>TETRIS BY ME</title>
 
     <style>
@@ -21,7 +27,10 @@
         height: 100vh;
         background-color: #2f2f2f;
         color: white;
-        font-family: "Courier New", Courier, monospace;
+        font-family: "Pixelify Sans", sans-serif;
+        font-optical-sizing: auto;
+        font-weight: 100;
+        font-style: normal;
       }
 
       .hidden {
@@ -61,7 +70,7 @@
         margin-bottom: 0.25em;
       }
 
-      #nextShapeContainer {
+      .previewContainer {
         border: 2px solid white;
         background-color: #1f1f1f;
         display: flex;
@@ -81,7 +90,8 @@
         <li>Left Arrow: Move Left</li>
         <li>Right Arrow: Move Right</li>
         <li>Down Arrow: Soft Drop</li>
-        <li>Up Arrow: Rotate</li>
+        <li>Up Arrow / Z: Rotate</li>
+        <li>X: Hold</li>
         <li>Spacebar: Hard Drop</li>
         <li>P: Pause/Resume</li>
       </ul>
@@ -100,9 +110,18 @@
         style="display: flex; gap: 20px; align-items: flex-start"
         id="canvasContainer"
       >
+        <div>
+          <span style="margin-bottom: 5px; display: block">Hold [X]:</span>
+          <div id="holdShapeContainer" class="previewContainer">
+            <canvas id="holdShape" width="80" height="80"></canvas>
+          </div>
+        </div>
         <canvas id="tetris" width="240" height="400"></canvas>
-        <div id="nextShapeContainer">
-          <canvas id="nextShape" width="80" height="80"></canvas>
+        <div>
+          <span style="margin-bottom: 5px; display: block">Next:</span>
+          <div id="nextShapeContainer" class="previewContainer">
+            <canvas id="nextShape" width="80" height="80"></canvas>
+          </div>
         </div>
       </div>
     </div>
