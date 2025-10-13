@@ -1,14 +1,22 @@
 const canvas = document.getElementById("tetris");
 const ctx = canvas.getContext("2d");
+const previewCanvas = document.getElementById("nextShape");
+const previewCtx = previewCanvas.getContext("2d");
+
 const scoreDisplay = document.getElementById("score");
+const finalScoreDisplay = document.getElementById("finalScore");
+const restartBtn = document.getElementById("restartBtn");
 const startBtn = document.getElementById("startBtn");
 const gameContainer = document.getElementById("gameContainer");
+const canvasContainer = document.getElementById("canvasContainer");
 const startMenu = document.getElementById("startMenu");
+const gameOverMenu = document.getElementById("gameOverMenu");
 const pausedText = document.querySelector(".paused-text");
 
 const COLS = 10;
 const ROWS = 20;
 const BLOCK_SIZE = 30;
+const PREVIEW_BLOCK_SIZE = 10;
 const COMPLETED_LINE_INDEX = 8;
 const SHADOW_COLOR_INDEX = 9;
 
@@ -120,8 +128,8 @@ const shapes = [
 
 // rotation states: 0 = 0, 1=90, 2=180, 3=270
 const cursor = { x: Math.floor(COLS / 2) - 1, y: -4, rotation: 3 };
-let shapeIndex = 2;
-let currentShape = shapes[shapeIndex];
+let currentShape = get_random_shape();
+let nextShape = get_random_shape();
 let gameState = "playing"; // "playing", "paused", "flashing", "gameover"
 let flashStartTime = 0;
 let speed = DEFAULT_SPEED;
@@ -162,6 +170,12 @@ function init_controls() {
     }
   });
 
+  restartBtn.addEventListener("click", () => {
+    if (gameState === "gameover") {
+      reset_game();
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
     switch (event.key) {
       case "q":
@@ -193,10 +207,6 @@ function init_controls() {
           cursor.rotation = (cursor.rotation + 1) % 4;
         }
         break;
-      case "x":
-        shapeIndex = (shapeIndex + 1) % shapes.length;
-        currentShape = shapes[shapeIndex];
-        break;
       case "ArrowDown":
         if (
           !check_collision(cursor.x, cursor.y + 1, currentShape, gridArrayState)
@@ -223,11 +233,18 @@ function init_controls() {
   });
 }
 
-function draw_block(x, y, color, strokeColor = "#000000ff") {
-  ctx.fillStyle = color;
-  ctx.fillRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
-  ctx.strokeStyle = strokeColor;
-  ctx.strokeRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+function draw_block(
+  x,
+  y,
+  color,
+  strokeColor = "#000000ff",
+  blockSize = BLOCK_SIZE,
+  canvasContext = ctx
+) {
+  canvasContext.fillStyle = color;
+  canvasContext.fillRect(x * blockSize, y * blockSize, blockSize, blockSize);
+  canvasContext.strokeStyle = strokeColor;
+  canvasContext.strokeRect(x * blockSize, y * blockSize, blockSize, blockSize);
 }
 
 function copy_grid_array(src, dest) {
@@ -278,16 +295,28 @@ function rotate_shape(x, y, shape, rotation, onRotate = (x, y, shape) => {}) {
   }
 }
 
-function draw_shape(x, y, shape, isShadow = false) {
-  rotate_shape(x, y, shape, cursor.rotation, (drawX, drawY, shape) => {
+function draw_shape(
+  x,
+  y,
+  shape,
+  isShadow = false,
+  blockSize = BLOCK_SIZE,
+  canvasContext = ctx,
+  rotation = cursor.rotation,
+  onDrawBlock = (r, c) => {}
+) {
+  rotate_shape(x, y, shape, rotation, (drawX, drawY, shape) => {
     draw_block(
       drawX,
       drawY,
       isShadow ? colors[SHADOW_COLOR_INDEX] : shape.color,
       isShadow
         ? strokeColor[SHADOW_COLOR_INDEX]
-        : strokeColor[colors.indexOf(shape.color)]
+        : strokeColor[colors.indexOf(shape.color)],
+      blockSize,
+      canvasContext
     );
+    onDrawBlock(drawY, drawX);
   });
 }
 
@@ -319,6 +348,28 @@ function draw_grid() {
     ctx.lineTo(c * BLOCK_SIZE, CANVAS_HEIGHT);
     ctx.stroke();
   }
+}
+
+function draw_preview() {
+  let previewCanvasHeight = 0;
+  let previewCanvasWidth = 0;
+  previewCtx.fillStyle = "#1f1f1f";
+  previewCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+
+  rotate_shape(0, 0, nextShape, 0, (r, c, shape) => {
+    previewCanvasHeight = Math.max(
+      previewCanvasHeight,
+      (c + 1) * PREVIEW_BLOCK_SIZE
+    );
+    previewCanvasWidth = Math.max(
+      previewCanvasWidth,
+      (r + 1) * PREVIEW_BLOCK_SIZE
+    );
+  });
+  previewCanvas.width = previewCanvasWidth;
+  previewCanvas.height = previewCanvasHeight;
+  draw_shape(0, 0, nextShape, false, PREVIEW_BLOCK_SIZE, previewCtx, 0);
+  console.log(previewCanvas.width, previewCanvas.height);
 }
 
 function draw_grid_state() {
@@ -353,13 +404,14 @@ function get_random_shape() {
 
 function spawn_new_shape() {
   cursor.x = Math.floor(COLS / 2) - 1;
-  const newShape = get_random_shape();
-  cursor.y = -newShape.size;
+  cursor.y = -nextShape.size;
   cursor.rotation = 0;
-  currentShape = newShape;
+  currentShape = nextShape;
+  nextShape = get_random_shape();
 }
 
 function init_game() {
+  draw_preview();
   setInterval(() => {
     if (gameState !== "playing" || speed <= 0 || tickCounter++ % speed !== 0)
       return;
@@ -372,6 +424,7 @@ function init_game() {
       lock_shape(cursor.x, cursor.y, currentShape, gridArrayState);
       // Spawn a new shape
       spawn_new_shape();
+      draw_preview();
       pieceCounter++;
       score += BASE_PIECE_SCORE;
       if (pieceCounter % PIECES_PER_SPEED_INCREASE === 0 && speed > 1) {
@@ -443,11 +496,12 @@ function game_loop() {
     case "menu":
       startMenu.classList.remove("hidden");
       gameContainer.classList.add("hidden");
+      canvasContainer.classList.remove("paused");
       break;
     case "paused":
       startMenu.classList.add("hidden");
       gameContainer.classList.remove("hidden");
-      canvas.classList.add("paused");
+      canvasContainer.classList.add("paused");
       pausedText.classList.remove("hidden");
       draw_shape(cursor.x, calc_drop_position(), currentShape, true);
       draw_shape(cursor.x, cursor.y, currentShape);
@@ -455,12 +509,14 @@ function game_loop() {
       break;
 
     case "playing":
+      gameOverMenu.classList.add("hidden");
       startMenu.classList.add("hidden");
       gameContainer.classList.remove("hidden");
-      canvas.classList.remove("paused");
+      canvasContainer.classList.remove("paused");
       pausedText.classList.add("hidden");
       draw_shape(cursor.x, calc_drop_position(), currentShape, true);
       draw_shape(cursor.x, cursor.y, currentShape);
+      // draw_shape(0, 0, nextShape, false, PREVIEW_BLOCK_SIZE, previewCtx, 0);
       draw_grid_state();
       if (check_line_completion()) {
         gameState = "flashing";
@@ -473,6 +529,11 @@ function game_loop() {
         clear_completed_lines();
         gameState = "playing";
       }
+      break;
+    case "gameover":
+      gameOverMenu.classList.remove("hidden");
+      gameContainer.classList.add("hidden");
+      finalScoreDisplay.textContent = score;
       break;
   }
   requestAnimationFrame(game_loop);

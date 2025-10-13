@@ -37,7 +37,7 @@
         text-align: left;
       }
 
-      #startBtn {
+      .btn {
         padding: 10px 20px;
         font-size: 1.2em;
         margin-bottom: 20px;
@@ -60,12 +60,22 @@
         width: 100%;
         margin-bottom: 0.25em;
       }
+
+      #nextShapeContainer {
+        border: 2px solid white;
+        background-color: #1f1f1f;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 3em;
+        width: 3em;
+      }
     </style>
   </head>
   <body>
     <h1>TETRIS BY ME</h1>
     <div class="start-menu" id="startMenu">
-      <button id="startBtn">START</button>
+      <button id="startBtn" class="btn">START</button>
       <p>Controls:</p>
       <ul class="instructions-list">
         <li>Left Arrow: Move Left</li>
@@ -76,12 +86,25 @@
         <li>P: Pause/Resume</li>
       </ul>
     </div>
+    <div id="gameOverMenu" style="text-align: center">
+      <h2>Game Over!</h2>
+      <p>Your score: <span id="finalScore">0</span></p>
+      <button class="btn" id="restartBtn">Restart</button>
+    </div>
     <div class="hidden" id="gameContainer">
       <div class="game-header">
         <h2>Score: <span id="score">0</span></h2>
         <h2 class="paused-text hidden">PAUSED</h2>
       </div>
-      <canvas id="tetris" width="240" height="400"></canvas>
+      <div
+        style="display: flex; gap: 20px; align-items: flex-start"
+        id="canvasContainer"
+      >
+        <canvas id="tetris" width="240" height="400"></canvas>
+        <div id="nextShapeContainer">
+          <canvas id="nextShape" width="80" height="80"></canvas>
+        </div>
+      </div>
     </div>
 
     <script src="tetris.js"></script>
